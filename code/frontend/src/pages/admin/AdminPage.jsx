@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { adminApi, reportsApi } from '../../services/api'
+import { adminApi, reportsApi, commentsApi } from '../../services/api'
 import Avatar from '../../components/ui/Avatar'
 import LoadingSpinner, { PageLoader } from '../../components/ui/LoadingSpinner'
 import { EmptyState } from '../../components/ui/ErrorState'
@@ -12,6 +12,7 @@ export default function AdminPage() {
     ['stats', '📊 Overview'],
     ['users', '👥 Users'],
     ['reports', '🚨 Reports'],
+    ['content', '📝 Content'],
   ]
 
   return (
@@ -37,6 +38,7 @@ export default function AdminPage() {
       {tab === 'stats' && <StatsPanel />}
       {tab === 'users' && <UsersPanel />}
       {tab === 'reports' && <ReportsPanel />}
+      {tab === 'content' && <ContentPanel />}
     </div>
   )
 }
@@ -277,6 +279,253 @@ function ReportsPanel() {
           </div>
         </div>
       ))}
+    </div>
+  )
+}
+
+function ContentPanel() {
+  const qc = useQueryClient()
+  const [channel, setChannel] = useState('general')
+  const [expandedPost, setExpandedPost] = useState(null)
+  const [deleteModal, setDeleteModal] = useState(null) // { type: 'post'|'comment', id, postId?, commentId? }
+
+  const CHANNELS = [
+    ['general', 'General'],
+    ['lost_found', 'Lost & Found'],
+    ['borrow_lend', 'Lend/Borrow'],
+  ]
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['adminPosts', channel],
+    queryFn: () => adminApi.listPosts({ channel, limit: 50 }),
+    select: (res) => res.data?.data,
+  })
+
+  const { data: commentsData, isLoading: commentsLoading } = useQuery({
+    queryKey: ['postComments', expandedPost],
+    queryFn: () => commentsApi.list(expandedPost, { limit: 100 }),
+    select: (res) => res.data?.data,
+    enabled: !!expandedPost,
+  })
+
+  const deletePostMut = useMutation({
+    mutationFn: (id) => adminApi.deletePost(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['adminPosts'] })
+      setDeleteModal(null)
+      if (expandedPost === deleteModal?.id) setExpandedPost(null)
+    },
+  })
+
+  const deleteCommentMut = useMutation({
+    mutationFn: ({ postId, commentId }) => commentsApi.delete(postId, commentId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['postComments', expandedPost] })
+      setDeleteModal(null)
+    },
+  })
+
+  const handleDelete = () => {
+    if (!deleteModal) return
+    if (deleteModal.type === 'post') {
+      deletePostMut.mutate(deleteModal.id)
+    } else if (deleteModal.type === 'comment') {
+      deleteCommentMut.mutate({ postId: deleteModal.postId, commentId: deleteModal.commentId })
+    }
+  }
+
+  const isPending = deletePostMut.isPending || deleteCommentMut.isPending
+  const error = deletePostMut.error || deleteCommentMut.error
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+        {CHANNELS.map(([val, label]) => (
+          <button
+            key={val}
+            onClick={() => { setChannel(val); setExpandedPost(null) }}
+            className="btn"
+            style={{
+              fontSize: 12,
+              padding: '6px 14px',
+              background: channel === val ? 'var(--plum)' : 'transparent',
+              color: channel === val ? '#fff' : 'var(--text-secondary)',
+              border: channel === val ? 'none' : '1px solid var(--border)',
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {isLoading ? (
+        <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+          <LoadingSpinner size={28} />
+        </div>
+      ) : !data?.posts?.length ? (
+        <EmptyState message={`No posts in ${CHANNELS.find(c => c[0] === channel)?.[1]}.`} icon="📝" />
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {data.posts.map(post => (
+            <div key={post._id} className="card">
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                    <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--warm-cream)' }}>
+                      {post.title}
+                    </p>
+                    {post.tag && (
+                      <span style={{
+                        fontSize: 10,
+                        padding: '2px 6px',
+                        borderRadius: 2,
+                        background: 'rgba(198,120,221,0.2)',
+                        color: 'var(--plum)',
+                        fontWeight: 600,
+                      }}>
+                        {post.tag}
+                      </span>
+                    )}
+                    <span style={{
+                      fontSize: 10,
+                      padding: '2px 6px',
+                      borderRadius: 2,
+                      background: post.status === 'open' ? 'rgba(152,195,121,0.15)' : 'rgba(224,108,117,0.15)',
+                      color: post.status === 'open' ? '#98c379' : '#e06c75',
+                    }}>
+                      {post.status}
+                    </span>
+                  </div>
+                  <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+                    by {post.author?.fullName || 'Unknown'} · {new Date(post.createdAt).toLocaleDateString()}
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                  <button
+                    className="btn btn-ghost"
+                    style={{ fontSize: 11, padding: '4px 10px' }}
+                    onClick={() => setExpandedPost(expandedPost === post._id ? null : post._id)}
+                  >
+                    {expandedPost === post._id ? 'Hide' : 'View'} Comments
+                  </button>
+                  <button
+                    className="btn btn-danger"
+                    style={{ fontSize: 11, padding: '4px 10px' }}
+                    onClick={() => setDeleteModal({ type: 'post', id: post._id })}
+                    disabled={isPending}
+                  >
+                    Delete Post
+                  </button>
+                </div>
+              </div>
+
+              {expandedPost === post._id && (
+                <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
+                  {commentsLoading ? (
+                    <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
+                      <LoadingSpinner size={20} />
+                    </div>
+                  ) : !commentsData?.comments?.length ? (
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                      No comments yet.
+                    </p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {commentsData.comments.map(comment => (
+                        <div key={comment._id}>
+                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                            <Avatar src={comment.author?.avatar} name={comment.author?.fullName} size={28} />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <p style={{ margin: 0, fontSize: 12, fontWeight: 500, color: 'var(--text-primary)' }}>
+                                {comment.author?.fullName || 'Unknown'}
+                              </p>
+                              <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+                                {comment.body}
+                              </p>
+                              <p style={{ margin: '2px 0 0', fontSize: 10, color: 'var(--text-muted)' }}>
+                                {new Date(comment.createdAt).toLocaleString()}
+                              </p>
+                            </div>
+                            <button
+                              className="btn btn-danger"
+                              style={{ fontSize: 10, padding: '3px 8px' }}
+                              onClick={() => setDeleteModal({ type: 'comment', postId: post._id, commentId: comment._id })}
+                              disabled={isPending}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                          {comment.replies?.map(reply => (
+                            <div key={reply._id} style={{ marginLeft: 38, marginTop: 10, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                              <Avatar src={reply.author?.avatar} name={reply.author?.fullName} size={24} />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <p style={{ margin: 0, fontSize: 11, fontWeight: 500, color: 'var(--text-primary)' }}>
+                                  {reply.author?.fullName || 'Unknown'}
+                                </p>
+                                <p style={{ margin: '2px 0 0', fontSize: 11, color: 'var(--text-secondary)' }}>
+                                  {reply.body}
+                                </p>
+                                <p style={{ margin: '2px 0 0', fontSize: 9, color: 'var(--text-muted)' }}>
+                                  {new Date(reply.createdAt).toLocaleString()}
+                                </p>
+                              </div>
+                              <button
+                                className="btn btn-danger"
+                                style={{ fontSize: 9, padding: '2px 6px' }}
+                                onClick={() => setDeleteModal({ type: 'comment', postId: post._id, commentId: reply._id })}
+                                disabled={isPending}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Delete confirmation modal */}
+      {deleteModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <div style={{ background: '#1a0a07', border: '1px solid var(--border)', borderRadius: 12, padding: 28, width: '100%', maxWidth: 420 }}>
+            <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 20, color: 'var(--warm-cream)', marginBottom: 12 }}>
+              Confirm Delete
+            </h2>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
+              {deleteModal.type === 'post' 
+                ? 'Are you sure you want to delete this post? This will also delete all comments associated with it. This action cannot be undone.'
+                : 'Are you sure you want to delete this comment? This will also delete all direct replies to it. This action cannot be undone.'}
+            </p>
+            {error && (
+              <p style={{ color: '#e06c75', fontSize: 12, marginBottom: 12 }}>
+                {error.response?.data?.message || 'Failed to delete. Please try again.'}
+              </p>
+            )}
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button 
+                className="btn btn-ghost" 
+                onClick={() => setDeleteModal(null)} 
+                disabled={isPending}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-danger"
+                onClick={handleDelete}
+                disabled={isPending}
+              >
+                {isPending ? <LoadingSpinner size={14} /> : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

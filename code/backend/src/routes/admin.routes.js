@@ -6,6 +6,7 @@ import {
     banUser,
     liftRestriction,
     adminDeduct,
+    adminListPosts,
     adminDeletePost,
     getAdminStats,
 } from "../controllers/admin.controllers.js";
@@ -19,6 +20,7 @@ router.patch("/users/:userId/suspend", suspendUser);
 router.patch("/users/:userId/ban", banUser);
 router.patch("/users/:userId/lift", liftRestriction);
 router.post("/users/:userId/deduct-credits", adminDeduct);
+router.get("/posts", adminListPosts);
 router.delete("/posts/:postId", adminDeletePost);
 
 export default router;

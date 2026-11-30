@@ -68,6 +68,24 @@ export const adminDeduct = asyncHandler(async (req, res) => {
 
 // ── Posts ─────────────────────────────────────────────────────────────────────
 
+export const adminListPosts = asyncHandler(async (req, res) => {
+    const { channel, page = 1, limit = 20 } = req.query;
+    const filter = {};
+    if (channel) filter.channel = channel;
+    
+    const skip = (Number(page) - 1) * Number(limit);
+    const [posts, total] = await Promise.all([
+        Post.find(filter)
+            .populate("author", "fullName username avatar")
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(Number(limit)),
+        Post.countDocuments(filter),
+    ]);
+    
+    return res.status(200).json(new ApiResponse(200, { posts, total, page: Number(page), totalPages: Math.ceil(total / Number(limit)) }, "Posts fetched"));
+});
+
 export const adminDeletePost = asyncHandler(async (req, res) => {
     const post = await Post.findById(req.params.postId);
     if (!post) throw new ApiError(404, "Post not found");

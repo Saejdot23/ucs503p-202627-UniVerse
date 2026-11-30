@@ -190,6 +190,7 @@ export const adminApi = {
   banUser: (id) => api.patch(`/admin/users/${id}/ban`),
   liftRestriction: (id) => api.patch(`/admin/users/${id}/lift`),
   deductCredits: (id, data) => api.post(`/admin/users/${id}/deduct-credits`, data),
+  listPosts: (params) => api.get('/admin/posts', { params }),
   deletePost: (id) => api.delete(`/admin/posts/${id}`),
 }
 

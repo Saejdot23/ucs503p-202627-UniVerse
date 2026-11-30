@@ -1,6 +1,11 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { postsApi } from '../../services/api'
+import ErrorState from '../../components/ui/ErrorState'
+import { PageLoader } from '../../components/ui/LoadingSpinner'
 import ChannelFeed from './ChannelFeed'
+import PostCard from './PostCard'
 
 const CHANNELS = [
   {
@@ -30,10 +35,23 @@ const CHANNELS = [
 ]
 
 export default function ChannelsPage() {
-  const { channel } = useParams()
+  const { channel, postId } = useParams()
   const navigate = useNavigate()
 
   const activeChannel = CHANNELS.find(c => c.id === channel)
+
+  if (postId) {
+    if (!activeChannel) return <ErrorState message="Post not found." />
+
+    return (
+      <SharedPost
+        key={postId}
+        channel={activeChannel}
+        postId={postId}
+        onBack={() => navigate(`/channels/${activeChannel.id}`)}
+      />
+    )
+  }
 
   if (activeChannel) {
     return (
@@ -68,6 +86,32 @@ export default function ChannelsPage() {
           Credits from Skill Swap are not used here.
         </p>
       </div>
+    </div>
+  )
+}
+
+function SharedPost({ channel, postId, onBack }) {
+  const { data: post, isPending, error, refetch } = useQuery({
+    queryKey: ['post', postId],
+    queryFn: () => postsApi.get(postId),
+    select: (response) => response.data.data,
+  })
+
+  if (isPending) return <PageLoader />
+
+  let content = <ErrorState message="Post not found." />
+  if (error && error.response?.status !== 404) {
+    content = <ErrorState message="Could not load the post." onRetry={() => refetch()} />
+  } else if (!error && post?.channel === channel.id) {
+    content = <PostCard post={post} channel={channel} onRefresh={() => refetch()} />
+  }
+
+  return (
+    <div style={{ maxWidth: 860, margin: '0 auto', padding: '32px 24px' }}>
+      <button className="btn btn-ghost" onClick={onBack} style={{ marginBottom: 16 }}>
+        ← {channel.label}
+      </button>
+      {content}
     </div>
   )
 }
