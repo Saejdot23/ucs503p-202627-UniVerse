@@ -1,0 +1,368 @@
+\documentclass[11pt,a4paper,oneside]{report}
+\usepackage[a4paper,left=1in,right=1in,top=.88in,bottom=.85in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\graphicspath{{./}{report/}}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=blue,urlcolor=blue,
+  pdftitle={UniVerse: A Skill Swap Community Platform},
+  pdfauthor={Sehajneet Kaur, Raynee Jindal, Sahejbir Singh, Shaurya Ranjan}}
+\setcounter{tocdepth}{2}
+\setlength{\textfloatsep}{12pt plus 3pt minus 3pt}
+\setlength{\intextsep}{11pt plus 2pt minus 2pt}
+\setlength{\emergencystretch}{2em}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\diagramnode}[1]{\fbox{\parbox[c][.83cm][c]{.67\linewidth}{\centering #1}}}
+\newcommand{\flowdown}[1]{\par\vspace{2pt}\(\downarrow\)\enspace{\small #1}\par\vspace{2pt}}
+
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+  \centering
+  \vspace*{1.55cm}
+  {\Large\bfseries UCS503P -- Project Report\par}
+  \vspace{1.6cm}
+  {\Huge\bfseries UniVerse\\[0.25cm] A Skill Swap Community Platform\par}
+  \vspace{0.60cm}
+  {\Large Final Project Report\par}
+  \vspace{1.45cm}
+  {\large\bfseries Submitted by\par}
+  \vspace{0.40cm}
+  \begin{tabular}{l@{\qquad}r}
+    Sehajneet Kaur, CSED & 1024030215\\
+    Raynee Jindal, CSED & 1024030711\\
+    Sahejbir Singh, CSED & 1024030247\\
+    Shaurya Ranjan, CSED & 1024030694
+  \end{tabular}\par
+  \vspace{1.25cm}
+  {\large\bfseries Submitted to\par}
+  \vspace{0.38cm}
+  {\Large Paramveer Ma'am\par}
+  \vfill
+  {\large End-Semester Evaluation\par}
+  \vspace{0.13cm}
+  Computer Science and Engineering Department\par
+  \vspace{0.13cm}
+  Thapar Institute of Engineering and Technology, Patiala\par
+  \vspace{0.55cm}
+  November 2026
+  \vspace{0.9cm}
+\end{titlepage}
+
+\pagenumbering{roman}
+\hypersetup{pageanchor=true}
+\chapter*{Abstract}
+Students at Thapar Institute of Engineering and Technology (TIET) can teach one another technical and non-technical skills, but discovering a suitable peer and coordinating a session through informal groups takes time. UniVerse provides a campus web application for finding mentors and learners, scheduling peer-led sessions, and handling campus requests through dedicated community channels.
+
+The application uses a React and Vite frontend and a Node.js backend with Express, Mongoose, MongoDB, and Socket.IO. Google OAuth restricts account access to the institutional domain. A session moves from request and acceptance to scheduling and participant confirmation. The completion flow applies credit changes and opens peer ratings. General, Borrow/Lend, and Lost \& Found channels provide separate places for community posts, while reports and an administrative dashboard support moderation.
+
+The frontend production build succeeded, frontend lint returned no errors and 25 warnings, and 47 backend JavaScript files passed syntax checks. The project team also tested application features live. Load testing and campus adoption measurements remain pending. Source review identified a consistency risk in session settlement because session status, credit balances, and transaction history are written separately.
+
+\noindent\textbf{Keywords}\enspace Peer learning, skill exchange, campus community, credit ledger, real-time messaging.
+
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+\chapter{Introduction}
+\section{Background and Context}
+Peer learning offers students a way to acquire practical skills from people with similar coursework and schedules. Informal groups help students make initial contact, but listings and requests can quickly disappear into a chat history. Teaching availability, session progress, and participation are also difficult to track across disconnected tools. The UniVerse proposal and prototype framed these problems around a campus-specific skill exchange and a shared space for everyday campus needs.
+
+\subsection{Problem Statement}
+A TIET student needs to find a peer with a relevant skill, agree on the details of a session, and see whether a request is pending, scheduled, or complete. Mentors need a way to publish teaching availability and receive recognition for completed sessions. Students also need a place to discuss campus topics, borrow or lend items, and locate lost property. The system must limit campus access, protect private conversations, and give administrators a way to act on reports.
+
+\section{Project Objectives}
+\begin{enumerate}
+  \setlength{\itemsep}{1pt}\setlength{\parsep}{0pt}
+  \item Authenticate campus members and provide profile and skill management.
+  \item Let students discover peers and teaching listings, request sessions, and track their progress.
+  \item Support coordination through scheduling, private chat, and notifications.
+  \item Record credit changes and allow participants to rate completed sessions.
+  \item Organise community posts into purpose-specific channels and provide reporting and administrative review.
+\end{enumerate}
+
+\section{Final Scope}
+The repository contains a campus web application with authentication, user discovery, Skill Swap, session management, private messaging, profile and credit history, community channels, notifications, and administration. The two primary roles are student and administrator. Mentor and learner are roles within a session. Online sessions can carry a meeting link for participants to use, while offline sessions can be recorded with an agreed schedule. Borrowing and lost-property workflows coordinate students through posts and comments. The application does not track physical handovers.
+
+\chapter{Methodology and Design}
+\section{System Architecture}
+\subsection{High-Level Design}
+The browser sends HTTP requests for account and application operations and uses a Socket.IO connection for conversation events. Express mounts versioned feature routers \cite{express}. Controllers enforce business rules, while Mongoose models store application records in MongoDB and resolve references to related records \cite{mongoose}. Google handles identity verification and Cloudinary is used by the media-upload flow \cite{cloudinary}. Figure~\ref{fig:architecture} shows the main boundaries.
+
+\begin{figure}[!htbp]
+  \centering
+  \diagramnode{React browser client\\Skill Swap, sessions, chat, channels, administration}
+  \flowdown{Versioned HTTP API and Socket.IO events}
+  \diagramnode{Node.js server\\Express feature routers, controllers, middleware and services}
+  \flowdown{Persistence and external integrations}
+  \diagramnode{MongoDB via Mongoose\\Google OAuth for identity and Cloudinary for media}
+  \caption{High-level architecture of UniVerse.}
+  \label{fig:architecture}
+\end{figure}
+
+\subsection{Session Lifecycle}
+A learner requests a session for a skill and mentor. The mentor can accept or reject the pending request. Participants can update an accepted session with the date, time, mode, optional duration and meeting link. The scheduling controller moves an accepted session to scheduled when the date, time, and mode are present. Completion can be confirmed from the accepted or scheduled state. Each participant has a confirmation flag, and the second confirmation triggers settlement. The application also has cancellation and no-show reporting paths.
+
+Figure~\ref{fig:lifecycle} traces the Skill Swap activity from discovery through completion, including rejection, cancellation and no-show reporting.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=.91\textheight,keepaspectratio]{skill-swap-activity.png}
+  \caption{Skill Swap activity diagram.}
+  \label{fig:lifecycle}
+\end{figure}
+
+\subsection{Technical Stack}
+React provides the browser UI components, and Vite bundles them for production \cite{react,vite}.
+\begin{table}[!htbp]
+\centering
+\caption{Technology stack.}
+\begin{tabularx}{\linewidth}{@{}p{.23\linewidth}>{\raggedright\arraybackslash}p{.26\linewidth}Y@{}}
+\toprule
+Layer & Technology & Responsibility\\
+\midrule
+Browser & React, Vite, React Router & Interface, production build and page navigation\\
+Client data & TanStack Query, Axios & Cache server data and send HTTP requests\\
+HTTP server & Node.js, Express & Route requests, validate access and handle errors\\
+Persistence & MongoDB, Mongoose & Store application records and declare indexes\\
+Messaging & Socket.IO & Deliver live messages to conversation rooms\\
+External services & Google OAuth, Cloudinary & Verify identity and host uploaded media\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Implementation Details}
+\subsection{Backend Structure and Data Model}
+The backend organises features into routes, controllers, models and shared services. HTTP responses use common success and error wrappers. Authentication and uploads use middleware, while credit changes and notification creation are handled by shared services. Table~\ref{tab:models} groups the main records by responsibility.
+
+\begin{table}[!htbp]
+\centering
+\caption{Principal data models and relationships.}
+\label{tab:models}
+\begin{tabularx}{\linewidth}{@{}p{.38\linewidth}Y@{}}
+\toprule
+Models & Responsibilities and relationships\\
+\midrule
+User, Skill & Profiles, teaching and learning interests, account roles and credit balance.\\
+SessionListing, Session, Rating & Mentor availability and skills, actual learner--mentor engagements, and post-session feedback.\\
+CreditTransaction & Credit change, balance after the change, and related session or administrator when applicable.\\
+Conversation, ChatMessage & Conversation membership and persisted messages.\\
+Post, Comment, Report & Channel content, replies, and moderation submissions targeting a post, comment, or user.\\
+Notification & Recipient, event type, read status, and optional related record.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Figure~\ref{fig:universe-classes} presents the project-wide class design, including Skill Swap, messaging, notifications and community features. Table~\ref{tab:models} summarises the principal records implemented in the repository.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=.89\textheight,keepaspectratio]{universe-class-diagram.png}
+  \caption{UniVerse class design.}
+  \label{fig:universe-classes}
+\end{figure}
+
+\subsection{Authentication and Authorisation}
+The server starts Google OAuth and verifies the returned ID token before creating or signing in a user \cite{oidc}. The callback checks for a verified email in the \texttt{thapar.edu} domain. JSON Web Tokens support protected requests and session renewal \cite{jwt}. The browser uses credentialed requests. The API applies authentication middleware and adds role, participant, or ownership checks where required. Helmet, request size limits, CORS configuration, and rate limiting provide controls at the HTTP layer. Conversation rooms verify membership before allowing a socket to join, and the message handler checks participation before persisting and broadcasting a message.
+
+\subsection{Skill Swap, Scheduling and Credits}
+Teaching listings describe a mentor's availability and preferred mode. A session links a learner, mentor, and skill. Scheduling has a separate authenticated endpoint that checks participant identity and session state. Notifications inform the other participant of schedule and completion activity.
+
+The user model defaults to 50 credits. Finalisation awards the mentor 10 credits and applies a nominal 5-credit deduction to the learner. The credit service floors balances at zero. It uses a conditional update tied to the balance it read, then writes a transaction record. A unique index on session, user, and transaction type restricts duplicate session ledger records. The session update, both balance changes, and their history entries span several writes. Section~\ref{sec:analysis} discusses the implications for settlement.
+
+\subsection{Chat, Notifications and Community Channels}
+Chat uses HTTP for conversation and history operations, with Socket.IO rooms for live delivery \cite{socket}. The server saves a valid message in MongoDB before broadcasting it to the room. The separate notification service stores application events for display through the notification bell and supports read-state updates.
+
+The three community channels distinguish general discussion, borrowing and lending, and lost and found. The post model records the channel and, where relevant, an item intent such as lend, borrow, lost, or found. The frontend exposes posting, comments, voting, and saved posts. Reports enter an administrative workflow with pending, reviewed, and dismissed states. The administrator interfaces support review and account actions.
+
+\subsection{HTTP API and Frontend}
+The REST API is mounted under \texttt{/api/v1}. The health check sits at \texttt{/health}. Table~\ref{tab:api} summarises the route families. The React client has a public landing page and protected views for normal campus workflows. Auth context tracks the current account. Feature-specific pages use a shared HTTP client, with a separate scheduling client and a Socket.IO hook.
+
+\begin{table}[!htbp]
+\centering
+\caption{Versioned HTTP route families.}
+\label{tab:api}
+\begin{tabularx}{\linewidth}{@{}p{.48\linewidth}Y@{}}
+\toprule
+Route suffix under \texttt{/api/v1} & Responsibility\\
+\midrule
+\texttt{/auth}, \texttt{/users}, \texttt{/skills} & Identity, profiles, discovery, and skill catalogue\\
+\texttt{/sessions}, \texttt{/session-schedule} & Listings, requests, state transitions, ratings and scheduling\\
+\texttt{/chat}, \texttt{/notifications} & Conversations, messages, notification history and reads\\
+\texttt{/posts}, \texttt{/reports}, \texttt{/admin} & Community content, reports and moderation\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Deployment}
+The application has separate frontend and backend package manifests. Install dependencies in both directories with \texttt{npm ci}. For local development, start the API with \texttt{npm run dev} in \path{code/backend} and the frontend with \texttt{npm run dev} in \path{code/frontend}. The API defaults to port 8000, and the Vite development configuration serves on port 5173 and proxies \texttt{/api} to the API. The backend needs MongoDB connection settings, Google OAuth credentials and callback URL, access and refresh token secrets and expiries, and the browser origin. Cloudinary settings are required for media uploads. Configure the Socket.IO origin in the browser through \texttt{VITE\_SOCKET\_URL} when the connection goes directly to a separate API origin.
+
+For a production deployment, Vite builds static assets with \texttt{npm run build}. The backend entry point is \path{src/index.js}. Inject backend environment variables before starting the server with \texttt{npm start}. Set the OAuth callback, frontend API and socket URLs, CORS origin, and cookie settings to match the HTTPS deployment. Confirm API readiness with \texttt{/health}, then validate OAuth, socket traffic, and media operations using the real service configuration.
+
+\section{Development Timeline}
+The proposal, prototype report and individual journals document the progression summarised in Table~\ref{tab:timeline}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Development phases documented in the repository.}
+\label{tab:timeline}
+\begin{tabularx}{\linewidth}{@{}p{.26\linewidth}Y@{}}
+\toprule
+Phase & Main work\\
+\midrule
+Proposal & Defined campus skill exchange, community channels and credit incentives.\\
+Prototype & Established authentication, principal models, initial feature boundaries and interaction flows.\\
+Feature development & Implemented Skill Swap, session states, credit history, channels, chat, notifications and moderation.\\
+Integration & Connected scheduling and discovery to the browser and checked build, lint and backend syntax.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\chapter{Results and Evaluation}
+\section{Final Status Against Objectives}
+Table~\ref{tab:objectives} maps objectives to implementation evidence. This is a source-level assessment supported by the checks in the next section.
+
+\begin{table}[!htbp]
+\centering
+\caption{Final status against project objectives.}
+\label{tab:objectives}
+\begin{tabularx}{\linewidth}{@{}p{.27\linewidth}Y@{}}
+\toprule
+Objective & Evidence in the final codebase\\
+\midrule
+Campus access & Google OAuth callback, JWT middleware, and profile routes.\\
+Peer discovery & Skill and user routes, Learn and Teach views, and session listing controllers.\\
+Session coordination & Session details, scheduling form and endpoint, conversation pages, and notification components.\\
+Credits and ratings & Dual confirmation, credit service, transaction history page and rating route.\\
+Community and moderation & Channel feeds, post and comment controllers, report routes and admin dashboard.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Testing}
+\subsection{Static Checks}
+Frontend lint and backend JavaScript syntax checks were run against the workspace. The test script and generated results are included with the report. The backend check invoked \texttt{node --check} on every JavaScript file under \path{code/backend/src}. Lint warnings included unused bindings and React rules concerning effects, refs, and rendering.
+
+\subsection{Live Functional Testing and Follow-up}
+The project team carried out live functional testing. The repository includes a Postman authentication collection. The following checklist can be used for repeatable regression testing with a test database, student accounts and an administrator account.
+\begin{enumerate}
+  \setlength{\itemsep}{1pt}\setlength{\parsep}{0pt}
+  \item Sign in with a verified institutional account, attempt sign-in from an ineligible domain, and check protected-route and refresh behaviour.
+  \item Publish a listing and request, accept and schedule a session. Check that the schedule reaches the other participant and a third account is denied access.
+  \item Send a chat message from one participant and verify live delivery and persisted history for the other participant.
+  \item Confirm completion from both accounts, then compare session status, balance deltas, ledger entries and rating eligibility. Include concurrent confirmations and simulated write failures in the settlement tests.
+  \item Create and report a channel post, review it as an administrator, and check that moderation is unavailable to students.
+\end{enumerate}
+
+\subsection{Verified Results}
+\begin{table}[!htbp]
+\centering
+\caption{Verification checks run for the final report.}
+\begin{tabularx}{\linewidth}{@{}p{.28\linewidth}p{.24\linewidth}Y@{}}
+\toprule
+Check & Result & Evidence\\
+\midrule
+Frontend production build & Passed & 184 modules transformed. Vite reported a chunk-size warning.\\
+Frontend lint & Completed & Zero errors and 25 warnings.\\
+Backend syntax & Passed & All 47 JavaScript source files passed.\\
+Live functional testing & Performed & Reported by the project team.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Performance Metrics}
+The production build reported a 515.97 kB minified JavaScript entry chunk (150.68 kB gzip), a 3.78 kB CSS file, and a 3,007.86 kB emitted background image. These are build outputs. The initial download depends on asset usage, caching and server compression. Table~\ref{tab:metrics} gives runtime metrics for a deployment pilot.
+
+\begin{table}[!htbp]
+\centering
+\caption{Runtime evaluation metrics and measurement methods.}
+\label{tab:metrics}
+\begin{tabularx}{\linewidth}{@{}p{.31\linewidth}Y@{}}
+\toprule
+Metric & Measurement method\\
+\midrule
+Session request latency & Record median and 95th-percentile API response time with seeded data.\\
+Chat delivery latency & Measure from sender submission to recipient receipt with two clients.\\
+Settlement consistency & Compare completed sessions, both balances and ledger entries after retries and simulated failures.\\
+Session completion rate & In a campus pilot, divide completed requests by eligible requests for the observation period.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Analysis}
+\label{sec:analysis}
+UniVerse connects discovery and chat to a shared session record. Build and syntax checks establish that the client bundles and server sources parse. The team also exercised application features live. Behaviour under sustained or concurrent load remains unmeasured.
+
+The completion controller saves the completed session before updating either balance. The credit service then writes each balance before inserting its ledger entry. A write failure can leave these records inconsistent. A single database transaction would let the completion transition and credit writes succeed or roll back together \cite{mongodb}. Integration tests should cover concurrent confirmations and partial failures.
+
+\chapter{Conclusion}
+\vspace{-14pt}
+\enlargethispage{3\baselineskip}
+\section{Summary of Work}
+UniVerse brings peer-skill discovery, session scheduling, conversation and campus channels into a single TIET web application. The final codebase implements the path from finding a mentor to requesting and closing a session. It also exposes credit history, ratings, reports and administrative controls.
+
+\section{Key Findings}
+Explicit session states give students and the backend a common record of what has happened so far. Separate modules for sessions, conversations and channels allow each workflow to maintain its own rules. The credit ledger records individual changes and resulting balances, and the code review shows where its consistency depends on coordinating database writes.
+
+\section{Limitations}
+The team tested application features live. UniVerse has yet to undergo load testing, so response times and reliability under sustained or concurrent use remain unmeasured. The current release can be extended with additional features, such as calendar integration and session reminders. The completion path still spans multiple database writes, leaving a risk of partial credit settlement.
+
+\section{Future Work}
+\begin{enumerate}
+  \setlength{\itemsep}{1pt}\setlength{\parsep}{0pt}
+  \item Commit the completion transition and associated credit changes as one transaction and add concurrency and partial-failure tests.
+  \item Automate integration coverage for access control, scheduling, chat, completion, ratings and moderation.
+  \item Run a campus pilot and record session completion rates, delivery and request latency, and the distribution of credit balances.
+  \item Load-test request throughput and chat delivery. Measure first-load performance and evaluate code splitting and image optimisation.
+\end{enumerate}
+
+\section{Final Remarks}
+UniVerse provides a campus-specific path from finding a peer to completing a teaching session and recording the result. The next milestones are to measure behaviour under load, test settlement under failure and retry conditions, and extend the feature set.
+
+\begin{thebibliography}{9}
+\addcontentsline{toc}{chapter}{Bibliography}
+\raggedright
+\bibitem{express}
+  Express contributors, \emph{Routing}, Express Documentation.
+  \url{https://expressjs.com/en/guide/routing/}. Accessed 1 December 2026.
+
+\bibitem{mongoose}
+  Mongoose contributors, \emph{Query Population}, Mongoose Documentation.
+  \url{https://mongoosejs.com/docs/populate.html}. Accessed 1 December 2026.
+
+\bibitem{cloudinary}
+  Cloudinary, \emph{Node.js Image and Video Upload}, Cloudinary Documentation.
+  \url{https://cloudinary.com/documentation/node_image_and_video_upload}.
+  Accessed 1 December 2026.
+
+\bibitem{react}
+  React contributors, \emph{Quick Start}, React Documentation.
+  \url{https://react.dev/learn}. Accessed 1 December 2026.
+
+\bibitem{vite}
+  Vite contributors, \emph{Building for Production}, Vite Guide.
+  \url{https://vite.dev/guide/build.html}. Accessed 1 December 2026.
+
+\bibitem{oidc}
+  Google, \emph{OpenID Connect}, Google for Developers.
+  \url{https://developers.google.com/identity/openid-connect/openid-connect}.
+  Accessed 1 December 2026.
+
+\bibitem{jwt}
+  M. Jones, J. Bradley, and N. Sakimura, \emph{JSON Web Token (JWT)},
+  RFC 7519, May 2015. \url{https://www.rfc-editor.org/rfc/rfc7519}.
+
+\bibitem{socket}
+  Socket.IO contributors, \emph{Rooms}, Socket.IO 4.x Documentation.
+  \url{https://socket.io/docs/v4/rooms/}. Accessed 1 December 2026.
+
+\bibitem{mongodb}
+  MongoDB, Inc., \emph{Atomicity and Transactions}, MongoDB Database Manual.
+  \url{https://www.mongodb.com/docs/manual/core/write-operations-atomicity/}.
+  Accessed 1 December 2026.
+\end{thebibliography}
+\end{document}
